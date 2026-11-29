@@ -352,6 +352,23 @@ table.dt{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .fy-btn.on{background:var(--btn-grad);border-color:transparent;color:#fff;box-shadow:0 8px 20px -8px rgba(11,132,243,.75);transform:translateY(-1px)}
 .fy-btn.on small{color:rgba(255,255,255,.9)}
 
+/* ---------- กำลังรักษา + รับใหม่ ---------- */
+.g-1-2{grid-template-columns:minmax(300px,1fr) minmax(0,2fr)}
+.head-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.seg-toggle{display:inline-flex;background:#f1f6fd;border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg-toggle button{border:0;background:none;padding:6px 12px;border-radius:9px;font:500 12.5px var(--font-head);color:var(--ink-2);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+.seg-toggle button:hover{color:var(--primary-700)}
+.seg-toggle button.on{background:#fff;color:var(--primary-700);box-shadow:0 1px 3px rgba(15,36,64,.14)}
+.seg-toggle button:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+.census-num{display:flex;align-items:baseline;gap:8px;margin:2px 0 2px}
+.census-num b{font:600 52px/1.05 var(--font-head);letter-spacing:-.02em}
+.census-num small{font-size:15px;color:var(--ink-2);font-weight:500}
+.census-list{max-height:238px;margin-top:14px}
+.census-list .dt th,.census-list .dt td{padding:7px 10px}
+.census-list td.pt{max-width:200px;line-height:1.35}
+.census-list td.pt .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.census-list td.pt .dxb{font-size:11.5px;color:var(--ink-2)}
+
 /* ---------- Door to EKG ---------- */
 .de-wrap{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:26px;align-items:start}
 .de-num{font:600 44px/1.1 var(--font-head);letter-spacing:-.02em}
@@ -407,7 +424,7 @@ input[type=number],input[type=datetime-local]{font:inherit;font-size:13.5px;colo
 /* ---------- Responsive ---------- */
 @media (max-width:1400px){.kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:1300px){.fgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:1200px){.g-hero,.g-2-1{grid-template-columns:1fr}}
+@media (max-width:1200px){.g-hero,.g-2-1,.g-1-2{grid-template-columns:1fr}}
 @media (max-width:1100px){
   .sidebar{transform:translateX(-102%);transition:transform .25s ease}
   body.side-open .sidebar{transform:none}
@@ -440,6 +457,9 @@ input[type=number],input[type=datetime-local]{font:inherit;font-size:13.5px;colo
   .fy-btns{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:4px;scrollbar-width:thin}
   .fy-btn{min-width:80px;flex:none;padding:6px 12px}
   .de-num{font-size:38px}
+  .card-head{flex-wrap:wrap}
+  .head-tools{width:100%;justify-content:space-between}
+  .census-num b{font-size:44px}
   .ed-actions{margin-left:0;width:100%}
   .ed-actions .btn-primary{margin-left:auto}
   .form-grid{grid-template-columns:1fr}
@@ -729,8 +749,14 @@ const APP = {
   maxRows: 20000,          // จำนวนแถวสูงสุดต่อชีทที่อ่าน
   maxCols: 250,
   timeoutMs: 180000,       // timeout การเรียก GAS
-  pageSizes: [25, 50, 100]
+  pageSizes: [25, 50, 100],
+  activeDays: 45,          // "กำลังรักษา" = ยังไม่บันทึกจำหน่าย และรับเข้าภายในกี่วันล่าสุด
+  autoDailyMaxDays: 62,    // กราฟรับใหม่ (อัตโนมัติ): ช่วงข้อมูลไม่เกินกี่วันจะแสดงรายวัน
+  dailyMaxBars: 366        // รายวันแสดงได้สูงสุดกี่วัน (เกินนี้แสดงช่วงล่าสุด)
 };
+const GRAN_KEY = 'strokeDash.admGran';
+function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { /* โหมดส่วนตัว/ปิด storage */ } }
 const TOKEN_KEY = 'strokeDash.token', USER_KEY = 'strokeDash.user';
 
 // อีโมจิ 3D (Microsoft Fluent Emoji 3D, MIT License) — ถ้าโหลดรูปไม่ได้จะแสดงอีโมจิปกติแทน
@@ -805,6 +831,33 @@ const CAT_FIELDS = ['admitType','arrival','district','subdistrict','sex','dx','s
   'comorbid','medHx','airway','foley','fever','antiplatelet','homeMed','progressive','onset','smoking','cessation','dvt','wound','complication','equipmentDc',
   'qDtx','qCt','qEkg','doorEkg','qCareMap','qRehab','qSwallow','qFollowUp','qSu72','qEkgMon','readmit','restraint','bpHs'];
 
+/* Dropdown เริ่มต้นของหน้าบันทึกข้อมูล (ใช้เมื่อยังไม่ได้ตั้งค่าคอลัมน์นั้นในเมนู "คอลัมน์ & Dropdown")
+   key = ฟิลด์มาตรฐาน (ดู FIELD_LABELS) */
+const ARRIVAL_EMS_IN = 'EMS ในเขต/กู้ภัย';
+const DEFAULT_DROPDOWNS = {
+  arrival: ['ในเขต มาเอง', ARRIVAL_EMS_IN, 'นอกเขตมาเอง', 'นอกเขตEMS กู้ภัย', 'ในโรงพยาบาล']
+};
+/** "มาโดย": รวมค่าที่ความหมายเดียวกัน (เช่น "ในเขต EMS กู้ภัย" ในปีเก่า) ให้เป็น "EMS ในเขต/กู้ภัย" บน Dashboard */
+function normArrival(v) {
+  if (!v) return v;
+  const s = canon(v);
+  return /ems|กู้ภัย|1669/.test(s) && !/นอกเขต/.test(s) ? ARRIVAL_EMS_IN : v;
+}
+
+// ประเภทการรับผู้ป่วย (กราฟรับใหม่) — "ยกยอด" คือผู้ป่วยต่อเนื่องจากช่วงก่อน ไม่นับเป็นรับใหม่
+const ADM_OTHER = 'อื่นๆ / ไม่ระบุ';
+const ADM_SERIES = ['รับใหม่', 'รับ Refer', 'รับย้าย', ADM_OTHER];
+const ADM_COLOR = { 'รับใหม่':C.s1, 'รับ Refer':C.s2, 'รับย้าย':C.s3, [ADM_OTHER]:C.muted };
+function admGroup(v) {
+  const s = canon(v);
+  if (/ยกยอด/.test(s)) return null;
+  if (/^รับใหม่|^new/.test(s)) return 'รับใหม่';
+  if (/refer|ส่งต่อ/.test(s)) return 'รับ Refer';
+  if (/ย้าย/.test(s)) return 'รับย้าย';
+  return ADM_OTHER;
+}
+const GRAN_LABEL = { auto:'อัตโนมัติ', day:'รายวัน', month:'รายเดือน' };
+
 // Door to EKG: จัดกลุ่มค่าที่บันทึก (เช่น "ใน 1 ชม", "มากว่า1 ชม", "ได้")
 const DE_IN = 'ภายใน 1 ชม.', DE_OVER = 'เกิน 1 ชม.', DE_NOTIME = 'ได้รับ (ไม่ระบุเวลา)', DE_OTHER = 'อื่นๆ';
 const DE_SERIES = [DE_IN, DE_OVER, DE_NOTIME, DE_OTHER];
@@ -823,7 +876,7 @@ function doorEkgGroup(v) {
 const QI_DEFS = [
   { key:'qCt',       label:'CT Brain ภายในเวลาที่กำหนด', target:80 },
   { key:'qDtx',      label:'ตรวจ DTX ภายในเวลาที่กำหนด', target:80 },
-  { key:'doorEkg',   label:'Door to EKG ภายใน 1 ชม.', target:80,
+  { key:'doorEkg',   label:'Door to EKG ภายใน 1 ชม.', target:90,
     rule: s => { const g = doorEkgGroup(s); return g === DE_IN ? 1 : g === DE_OVER ? 0 : null; } },
   { key:'qEkg',      label:'EKG 12 leads ภายใน 24 ชม.', target:80 },
   { key:'qCareMap',  label:'ใช้ Stroke Care Map', target:80 },
@@ -872,7 +925,9 @@ const S = {
   filters: defaultFilters(),
   table: { q:'', sort:'admitDate', dir:-1, page:1, size:25, rows:[] },
   afterLogin: null,
-  stale: false      // true = ข้อมูลใน Sheets ถูกแก้ไขจากหน้าบันทึกข้อมูล → โหลด Dashboard ใหม่เมื่อกลับไปดู
+  census: [],
+  admGran: ['auto', 'day', 'month'].includes(lsGet(GRAN_KEY)) ? lsGet(GRAN_KEY) : 'auto',   // มุมมองกราฟรับใหม่ (จำค่าที่เลือกไว้)
+  stale: false     // true = ข้อมูลใน Sheets ถูกแก้ไขจากหน้าบันทึกข้อมูล → โหลด Dashboard ใหม่เมื่อกลับไปดู
 };
 function defaultFilters(fy = 'all') {
   return { fy, month:'all', from:'', to:'', dx:'all', sft:'all', district:'all', admitType:'all', arrival:'all', sex:'all', age:'all', dcStatus:'all' };
@@ -997,6 +1052,7 @@ function ingest(res) {
     recs.forEach(r => { const v = r[k]; if (v != null && v !== '') r[k] = best.get(canon(v)); });
   });
   recs.forEach(r => {
+    r.arrival = normArrival(r.arrival);
     r._d = parseISO(r.admitDate);
     r._ym = r._d ? `${r._d.getFullYear()}-${pad2(r._d.getMonth() + 1)}` : null;
     if (!r.fy) r.fy = fyOfISO(r.admitDate);
@@ -1007,6 +1063,7 @@ function ingest(res) {
     r._dead = /ตาย|เสียชีวิต|dead|death/i.test(r.dcStatus || '');
     r._ems = /ems|กู้ภัย|1669/i.test(r.arrival || '');
     r._de = doorEkgGroup(r.doorEkg);
+    r._adm = admGroup(r.admitType);
     r._search = [r.name, r.hn, r.an, r.dx, r.district, r.subdistrict].filter(Boolean).join(' ').toLowerCase();
   });
   S.all = recs;
@@ -1312,7 +1369,7 @@ function columns(id, labels, data, { color = C.s1, note = '', total } = {}) {
 }
 
 /** กราฟแท่งซ้อน (stacked) */
-function stacked(id, labels, series, { horizontal = false, totals = true, note = '' } = {}) {
+function stacked(id, labels, series, { horizontal = false, totals = true, note = '', unit = 'ราย', labelMax = 24 } = {}) {
   const live = series.filter(s => s.data.some(v => v > 0));
   const radius = ctx => {
     const { chart, dataIndex, datasetIndex } = ctx;
@@ -1324,11 +1381,11 @@ function stacked(id, labels, series, { horizontal = false, totals = true, note =
   };
   const opts = baseOptions({ horizontal, stacked:true, legend:true });
   opts.layout = { padding:{ top: horizontal ? 0 : 22, right: horizontal ? 50 : 0 } };
-  opts.plugins.valueLabels = { enabled:totals, stackTotals:true, max:24 };
+  opts.plugins.valueLabels = { enabled:totals, stackTotals:true, max:labelMax };
   const stackSum = (chart, i) => chart.data.datasets.reduce((s, ds, k) => s + (chart.isDatasetVisible(k) ? (+ds.data[i] || 0) : 0), 0);
   opts.plugins.tooltip.filter = item => item.raw > 0;
-  opts.plugins.tooltip.callbacks.label = ctx => ` ${fmtN(ctx.raw)} ราย (${fmtPct(pct(ctx.raw, stackSum(ctx.chart, ctx.dataIndex)), 0)})  ${ctx.dataset.label}`;
-  opts.plugins.tooltip.callbacks.footer = items => items.length ? `รวม ${fmtN(stackSum(items[0].chart, items[0].dataIndex))} ราย` : '';
+  opts.plugins.tooltip.callbacks.label = ctx => ` ${fmtN(ctx.raw)} ${unit} (${fmtPct(pct(ctx.raw, stackSum(ctx.chart, ctx.dataIndex)), 0)})  ${ctx.dataset.label}`;
+  opts.plugins.tooltip.callbacks.footer = items => items.length ? `รวม ${fmtN(stackSum(items[0].chart, items[0].dataIndex))} ${unit}` : '';
   drawChart(id, {
     type:'bar',
     data:{ labels, datasets: live.map(s => ({
@@ -1397,11 +1454,12 @@ function monthRange(list) {
   while ((y < Y || (y === Y && m <= M)) && out.length < 240) { out.push(`${y}-${pad2(m)}`); if (++m > 12) { m = 1; y++; } }
   return out;
 }
-function seriesBy(list, labels, labelOf, groups, groupOf, colors) {
+/** นับจำนวน (หรือรวมค่า valueOf เช่น วันนอน) แยกตามแกน x และกลุ่ม */
+function seriesBy(list, labels, labelOf, groups, groupOf, colors, valueOf = null) {
   const idx = new Map(labels.map((l, i) => [l, i]));
   const series = groups.map(g => ({ label:g, color:colors[g], data:labels.map(() => 0) }));
   const gi = new Map(groups.map((g, i) => [g, i]));
-  list.forEach(r => { const i = idx.get(labelOf(r)), k = gi.get(groupOf(r)); if (i != null && k != null) series[k].data[i]++; });
+  list.forEach(r => { const i = idx.get(labelOf(r)), k = gi.get(groupOf(r)); if (i != null && k != null) series[k].data[i] += valueOf ? (valueOf(r) || 0) : 1; });
   return series;
 }
 function levelCounts(list, key, levels) {
@@ -1439,10 +1497,27 @@ function buildViews() {
       </article>
       <div class="kpi-grid" id="kpiOverview"></div>
     </div>
+    <div class="grid g-1-2">
+      <article class="card">
+        ${cardHead('กำลังรักษา', '<span id="censusSub"></span>', 'doctor')}
+        <div class="census-num"><b id="censusNum">0</b><small>ราย</small></div>
+        <div class="muted" style="font-size:12.5px" id="censusNote"></div>
+        <div id="censusSeg"></div>
+        <div class="table-wrap census-list" id="censusWrap"><table class="dt clickable" id="censusTable"></table></div>
+      </article>
+      <article class="card chart-card" data-chart="chAdmit">
+        ${cardHead('จำนวนผู้ป่วยรับใหม่', 'แยกตามประเภทรับ · ไม่นับผู้ป่วยยกยอด', 'ambulance',
+          `<div class="head-tools"><div class="seg-toggle" id="admGran" role="group" aria-label="มุมมองกราฟรับใหม่">${['auto', 'day', 'month'].map(g => `<button type="button" data-gran="${g}" aria-pressed="false">${GRAN_LABEL[g]}</button>`).join('')}</div>${tvBtn('chAdmit', 'จำนวนผู้ป่วยรับใหม่')}</div>`)}
+        ${chartBox('chAdmit', 'จำนวนผู้ป่วยรับใหม่', 300)}
+        <div class="chart-note" id="chAdmit-note"></div>
+        <div class="chart-table" hidden></div>
+      </article>
+    </div>
     <div class="grid g-2-1">
       ${chartCard('chMonthly', 'จำนวนผู้ป่วยรายเดือน แยกตาม Diagnosis', 'นับตามวันที่รับผู้ป่วย · ตัวเลขบนแท่ง = รวมทั้งเดือน', 330, 'tearoff')}
       ${chartCard('chDcStatus', 'สถานะการจำหน่าย', 'สัดส่วนจากผู้ป่วยที่มีข้อมูล', 300, 'door')}
     </div>
+    ${chartCard('chLosMonthly', 'วันนอนรวมรายเดือน แยกตาม Diagnosis', 'ผลรวมคอลัมน์ "วันนอนรวม" ตามเดือนที่รับผู้ป่วย · ตัวเลขบนแท่ง = วันนอนรวมทั้งเดือน', 300, 'bed')}
     <article class="card chart-card" data-chart="chDoorEkg">
       ${cardHead('Door to EKG', 'EKG ภายใน 1 ชม. นับตั้งแต่ผู้ป่วยมาถึงจนได้รับการตรวจ · แยกรายเดือน', 'heart', tvBtn('chDoorEkg', 'Door to EKG'))}
       <div class="de-wrap">
@@ -1656,6 +1731,7 @@ function renderOverview(list) {
   const sft = list.filter(r => r._sft === 'SFT').length;
   const rtpa = list.filter(r => r._rtpa).length;
   const los = list.map(r => r.los).filter(v => v != null);
+  const losSum = los.reduce((a, b) => a + b, 0);
   const dead = list.filter(r => r._dead).length;
   const rad = readmitInScope();
   const readmitYes = rad.filter(r => /^(ใช่|yes|ได้)$/i.test(canon(r.readmit))).length;
@@ -1664,7 +1740,7 @@ function renderOverview(list) {
     kpi({ label:'Hemorrhagic stroke', value:fmtN(hem), sub:`${fmtPct(pct(hem, n))} ของผู้ป่วยทั้งหมด`, em:'blood', tone:'rose' }),
     kpi({ label:'Stroke Fast Track', value:fmtN(sft), sub:`${fmtPct(pct(sft, n))} ของผู้ป่วยทั้งหมด`, em:'zap', tone:'amber' }),
     kpi({ label:'ได้รับยา rt-PA', value:fmtN(rtpa), sub:`${fmtPct(pct(rtpa, isch))} ของ Ischemic stroke`, em:'syringe', tone:'teal' }),
-    kpi({ label:'วันนอนเฉลี่ย', value:`${fmtN(avg(los), 1)} <small>วัน</small>`, sub:`มัธยฐาน ${fmtN(median(los), 1)} วัน · รวม ${fmtN(los.reduce((a, b) => a + b, 0))} วัน`, em:'bed', tone:'indigo' }),
+    kpi({ label:'วันนอนรวม', value:`${fmtN(losSum)} <small>วัน</small>`, sub:`เฉลี่ย ${fmtN(avg(los), 1)} วัน/ราย · มัธยฐาน ${fmtN(median(los), 1)} วัน`, em:'bed', tone:'indigo' }),
     kpi({ label:'เสียชีวิต / Re-admit', value:`${fmtN(dead)} <span class="arrow">/</span> ${fmtN(readmitYes)}`, sub:`อัตราตาย ${fmtPct(pct(dead, n))} · Re-admit จากชีท Re-admit`, em:'dove', tone:'sky' })
   ].join('');
 
@@ -1672,8 +1748,17 @@ function renderOverview(list) {
   stacked('chMonthly', months.map(ymLabel), seriesBy(list, months, r => r._ym, DX_SERIES, r => r._dx, DX_COLOR),
     { note: months.length > 24 ? 'ช่วงเวลายาวกว่า 24 เดือน — ซ่อนตัวเลขรวมบนแท่ง (ดูในตารางข้อมูล)' : '' });
 
+  // วันนอนรวมรายเดือน (นับเฉพาะรายที่มีข้อมูลวันนอน)
+  const losRows = list.filter(r => r.los != null);
+  stacked('chLosMonthly', months.map(ymLabel), seriesBy(losRows, months, r => r._ym, DX_SERIES, r => r._dx, DX_COLOR, r => r.los), {
+    unit:'วัน',
+    note: coverageNote(losRows.length, n, `รวม ${fmtN(losSum)} วัน · เฉลี่ย ${fmtN(avg(los), 1)} วัน/ราย`) + (months.length > 24 ? ' · ช่วงเวลายาวกว่า 24 เดือน ซ่อนตัวเลขบนแท่ง (ดูในตารางข้อมูล)' : '')
+  });
+
   hbar('chDcStatus', rank(list, 'dcStatus'));
   hbar('chAdmitType', rank(list, 'admitType'));
+  renderCensus();
+  renderAdmissions(list);
   renderDoorEkg(list);
 
   const fyList = filterList(S.all, S.filters, { ignoreFy:true });
@@ -1682,13 +1767,82 @@ function renderOverview(list) {
     { note:'ปีงบประมาณปัจจุบันอาจยังเก็บข้อมูลไม่ครบปี' });
 }
 
+/** กำลังรักษา: ยังไม่บันทึกวันจำหน่าย/สถานะจำหน่าย และรับเข้าภายใน APP.activeDays วันล่าสุด
+    (ไม่ขึ้นกับปีงบ/เดือน/ช่วงวันที่ แต่ใช้ตัวกรองอื่น เช่น Diagnosis, อำเภอ) */
+function renderCensus() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const since = new Date(today); since.setDate(since.getDate() - APP.activeDays);
+  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
+  const scope = filterList(S.all, { ...S.filters, fy:'all', month:'all', from:'', to:'' });
+  const seen = new Map();   // ผู้ป่วยยกยอดอาจอยู่ทั้งชีทปีเก่าและปีใหม่ → นับครั้งเดียว (ใช้แถวจากปีงบล่าสุด)
+  scope.forEach(r => {
+    if (!r._d || r.dcDate || r.dcStatus || r._d < since || r._d > tomorrow) return;
+    const key = (r.an || r.hn || `${r.sheet}#${r.row}`) + '|' + r.admitDate;
+    const prev = seen.get(key);
+    if (!prev || (r.fy || 0) > (prev.fy || 0)) seen.set(key, r);
+  });
+  const list = [...seen.values()].sort((a, b) => b.admitDate.localeCompare(a.admitDate) || String(a.bed || '').localeCompare(String(b.bed || ''), 'th', { numeric:true }));
+  S.census = list;
+  const stay = r => Math.max(0, Math.round((today - r._d) / 864e5));
+  $('#censusNum').textContent = fmtN(list.length);
+  $('#censusSub').textContent = `ยังไม่บันทึกการจำหน่าย · ณ ${thDate(toISO(today))}`;
+  const stays = list.map(stay);
+  $('#censusNote').textContent = list.length
+    ? `นอนมาแล้วเฉลี่ย ${fmtN(avg(stays), 1)} วัน · นานสุด ${fmtN(Math.max(...stays))} วัน`
+    : `ไม่มีผู้ป่วยที่ยังไม่จำหน่ายซึ่งรับเข้าภายใน ${APP.activeDays} วันล่าสุด`;
+  const dxc = countBy(list, r => r._dx);
+  if (list.length) segBar($('#censusSeg'), DX_SERIES.map(k => ({ label:k, value:dxc.get(k) || 0, color:DX_COLOR[k] })));
+  else $('#censusSeg').innerHTML = '';
+  $('#censusWrap').hidden = !list.length;
+  const shortDate = r => `${r._d.getDate()} ${TH_MON[r._d.getMonth()]}`;
+  $('#censusTable').innerHTML = list.length ? `<thead><tr><th>เตียง</th><th>ผู้ป่วย</th><th>รับเมื่อ</th><th class="num">นอน (วัน)</th></tr></thead>
+    <tbody>${list.map((r, i) => `<tr data-ci="${i}" tabindex="0" title="คลิกเพื่อดูรายละเอียด">
+      <td>${esc(r.bed || '–')}</td>
+      <td class="pt"><div class="nm" title="${esc(r.name || '')}">${esc(r.name || '–')}</div>${dxBadge(r._dx)}</td>
+      <td>${shortDate(r)}</td><td class="num">${fmtN(stay(r))}</td></tr>`).join('')}</tbody>` : '';
+}
+
+/** จำนวนผู้ป่วยรับใหม่: อัตโนมัติ (ช่วงสั้นแสดงรายวัน ช่วงยาวแสดงรายเดือน) / รายวัน / รายเดือน */
+function renderAdmissions(list) {
+  const rows = list.filter(r => r._adm && r._d);
+  let first = null, last = null;
+  rows.forEach(r => { if (!first || r.admitDate < first) first = r.admitDate; if (!last || r.admitDate > last) last = r.admitDate; });
+  const span = first ? Math.round((parseISO(last) - parseISO(first)) / 864e5) + 1 : 0;
+  const gran = S.admGran === 'auto' ? (span && span <= APP.autoDailyMaxDays ? 'day' : 'month') : S.admGran;
+  $$('#admGran button').forEach(b => {
+    const on = b.dataset.gran === S.admGran;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = b.dataset.gran === 'auto' && on && span ? `อัตโนมัติ · ${GRAN_LABEL[gran]}` : GRAN_LABEL[b.dataset.gran];
+  });
+  let keys = [], labels, keyOf, cut = '';
+  if (gran === 'day') {
+    if (first) for (let d = parseISO(first), end = parseISO(last); d <= end; d.setDate(d.getDate() + 1)) keys.push(toISO(d));
+    if (keys.length > APP.dailyMaxBars) { keys = keys.slice(-APP.dailyMaxBars); cut = ` · แสดง ${fmtN(APP.dailyMaxBars)} วันล่าสุด (เลือกปีงบ/เดือน/ช่วงวันที่เพื่อดูช่วงอื่น)`; }
+    labels = keys.map(thDate);
+    keyOf = r => r.admitDate.slice(0, 10);
+  } else {
+    keys = monthRange(rows);
+    labels = keys.map(ymLabel);
+    keyOf = r => r._ym;
+  }
+  const series = seriesBy(rows, keys, keyOf, ADM_SERIES, r => r._adm, ADM_COLOR);
+  const shown = series.reduce((s, x) => s + x.data.reduce((a, b) => a + b, 0), 0);
+  const days = gran === 'day' ? keys.length : span;
+  const labelMax = gran === 'day' && window.innerWidth > 900 ? 31 : 24;
+  stacked('chAdmit', labels, series, {
+    labelMax,
+    note: shown ? `รับใหม่ ${fmtN(shown)} ราย · เฉลี่ย ${fmtN(days ? shown / days : 0, 1)} ราย/วัน${keys.length > labelMax ? ' · ชี้ที่แท่งหรือกดปุ่มตารางเพื่อดูตัวเลข' : ''}${cut}` : ''
+  });
+}
+
 /** Door to EKG: ร้อยละที่ได้ EKG ภายใน 1 ชม. + แนวโน้มรายเดือน */
 function renderDoorEkg(list) {
   const rec = list.filter(r => r._de);
   const cnt = countBy(rec, r => r._de);
   const inN = cnt.get(DE_IN) || 0, overN = cnt.get(DE_OVER) || 0, timed = inN + overN;
   const p = timed ? inN / timed * 100 : null;
-  const target = (QI_DEFS.find(q => q.key === 'doorEkg') || {}).target || 80;
+  const target = (QI_DEFS.find(q => q.key === 'doorEkg') || {}).target || 90;
   let st = '';
   if (p != null) {
     const s = p >= target ? ['good', 'i-check-circle', 'ผ่านเกณฑ์'] : p >= target - 10 ? ['warn', 'i-alert', 'ใกล้เกณฑ์'] : ['crit', 'i-x-circle', 'ต่ำกว่าเกณฑ์'];
@@ -2418,7 +2572,11 @@ function ingestEditor(res) {
   const nh = ED.headers.map(normH);
   ED.keyIdx = { an:findIdx(nh, KEY_ALIASES.an), hn:findIdx(nh, KEY_ALIASES.hn), date:findIdx(nh, KEY_ALIASES.date) };
   ED.colKey = {};
-  ED.columns.forEach((c, i) => { if (c.key && ED.colKey[c.key] == null) ED.colKey[c.key] = i; });
+  ED.columns.forEach((c, i) => {
+    if (c.key && ED.colKey[c.key] == null) ED.colKey[c.key] = i;
+    // คอลัมน์ที่มี Dropdown เริ่มต้น และผู้ใช้ยังไม่ได้ตั้งค่าเอง
+    if (!c.cfg && DEFAULT_DROPDOWNS[c.key]) { c.type = 'dropdown'; c.options = DEFAULT_DROPDOWNS[c.key].slice(); c.def = true; }
+  });
   ED.loaded = true;
 }
 
@@ -2744,7 +2902,7 @@ function renderColTable() {
     <tbody>${list.length ? list.map(([c, i]) => `<tr class="${ED.colEdit === i ? 'hl' : ''}">
       <td class="num">${colLetter(i + 1)}</td>
       <td class="cell" title="${esc(colName(i))}">${esc(colName(i))}</td>
-      <td><span class="type-tag ${c.cfg ? c.type : 'auto'}">${esc(TYPE_LABEL[c.type] || c.type)}${c.cfg ? '' : ' · อัตโนมัติ'}</span></td>
+      <td><span class="type-tag ${c.cfg || c.def ? c.type : 'auto'}">${esc(TYPE_LABEL[c.type] || c.type)}${c.cfg ? '' : c.def ? ' · ค่าเริ่มต้น' : ' · อัตโนมัติ'}</span></td>
       <td>${c.options && c.options.length ? `${fmtN(c.options.length)} ตัวเลือก` : '<span class="muted">–</span>'}</td>
       <td class="acts"><button class="btn btn-ghost sm" type="button" data-coledit="${i}">${icon('i-sliders')}ตั้งค่า</button></td>
     </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--ink-3)">ไม่พบคอลัมน์</td></tr>'}</tbody>`;
@@ -2767,11 +2925,11 @@ function startColEdit(i) {
   ED.colEdit = i;
   $('#colFormTitle').textContent = `ตั้งค่าคอลัมน์: ${colName(i)}`;
   $('#colName').value = colName(i); $('#colName').disabled = true;
-  $('#colType').value = c.cfg || '';
+  $('#colType').value = c.cfg || (c.def ? 'dropdown' : '');
   $('#colOpts').value = (c.options || []).join('\n');
   $('#colCancelEdit').hidden = false;
   $('#colSubmit').innerHTML = `${icon('i-save')}<span>บันทึกการตั้งค่า</span>`;
-  $('#colHint').textContent = `ตอนนี้: ${TYPE_LABEL[c.type] || c.type}${c.cfg ? '' : ' (อัตโนมัติจากข้อมูล)'} · การตั้งค่าใช้กับคอลัมน์ชื่อเดียวกันในทุกชีท และเพิ่มรายการเลือกในคอลัมน์ของ Google Sheets ให้ด้วย`;
+  $('#colHint').textContent = `ตอนนี้: ${TYPE_LABEL[c.type] || c.type}${c.cfg ? '' : c.def ? ' (ค่าเริ่มต้นของระบบ — กดบันทึกเพื่อเพิ่ม Dropdown ใน Google Sheets ด้วย)' : ' (อัตโนมัติจากข้อมูล)'} · การตั้งค่าใช้กับคอลัมน์ชื่อเดียวกันในทุกชีท และเพิ่มรายการเลือกในคอลัมน์ของ Google Sheets ให้ด้วย`;
   $('#colError').hidden = true;
   syncColOpts();
   renderColTable();
@@ -3008,6 +3166,19 @@ function bindUI() {
   $('#btnResetFilters').onclick = () => { S.filters = defaultFilters(S.fyList.length ? String(S.fyList[0]) : 'all'); buildFilterOptions(); applyFilters(); };
   $('#btnMoreFilters').onclick = () => { const el = $('#moreFilters'); el.hidden = !el.hidden; $('#btnMoreFilters').setAttribute('aria-expanded', String(!el.hidden)); };
   $('#btnToggleFilters').onclick = () => $('#filtersBody').classList.toggle('collapsed');
+
+  // กราฟรับใหม่: อัตโนมัติ / รายวัน / รายเดือน
+  $('#admGran').addEventListener('click', e => {
+    const b = e.target.closest('[data-gran]');
+    if (!b || b.dataset.gran === S.admGran) return;
+    S.admGran = b.dataset.gran;
+    lsSet(GRAN_KEY, S.admGran);
+    renderAdmissions(S.filtered);
+  });
+  // กำลังรักษา: คลิกแถว → ดูรายละเอียดผู้ป่วย
+  const censusOpen = e => { const tr = e.target.closest('tr[data-ci]'); if (tr && S.census[+tr.dataset.ci]) openDetail(S.census[+tr.dataset.ci]); };
+  $('#censusTable').addEventListener('click', censusOpen);
+  $('#censusTable').addEventListener('keydown', e => { if (e.key === 'Enter') censusOpen(e); });
 
   // สลับกราฟ ↔ ตาราง
   $('#views').addEventListener('click', e => {
