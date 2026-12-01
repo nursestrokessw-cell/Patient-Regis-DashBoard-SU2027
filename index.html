@@ -352,6 +352,26 @@ table.dt{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .fy-btn.on{background:var(--btn-grad);border-color:transparent;color:#fff;box-shadow:0 8px 20px -8px rgba(11,132,243,.75);transform:translateY(-1px)}
 .fy-btn.on small{color:rgba(255,255,255,.9)}
 
+/* ---------- โลโก้โรงพยาบาล (มุมขวาบน) ---------- */
+.org-logo{width:50px;height:50px;border-radius:50%;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow);padding:2px;flex:none;object-fit:contain}
+
+/* ---------- สถิติผู้ป่วยประจำเดือน ---------- */
+.month-nav{display:flex;align-items:center;gap:6px}
+.month-nav select{width:auto;min-height:36px;padding:6px 32px 6px 12px;font:500 13px var(--font-head)}
+.month-nav .icon-btn:disabled{opacity:.4;cursor:default}
+.cm-eq{display:flex;align-items:stretch;gap:10px}
+.cm-tile{flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:linear-gradient(160deg,#fff,#f5f9ff);display:flex;flex-direction:column;gap:2px}
+.cm-tile .lbl{display:flex;align-items:center;gap:8px;font:500 12.5px var(--font-head);color:var(--ink-2)}
+.cm-tile .val{font:600 32px/1.15 var(--font-head);letter-spacing:-.01em;margin-top:4px}
+.cm-tile .val small{font-size:13px;color:var(--ink-2);font-weight:500;letter-spacing:0}
+.cm-tile .sub{font-size:12px;color:var(--ink-2)}
+.cm-tile.total{background:var(--btn-grad);border-color:transparent;color:#fff;box-shadow:0 12px 26px -12px rgba(11,132,243,.7)}
+.cm-tile.total .lbl,.cm-tile.total .sub,.cm-tile.total .val small{color:rgba(255,255,255,.94)}
+.cm-op{flex:none;align-self:center;width:30px;height:30px;border-radius:50%;background:var(--primary-50);color:var(--primary-700);display:grid;place-items:center;font:600 18px var(--font-head)}
+.cm-op .ic{width:16px;height:16px;stroke-width:2.6}
+.cm-sep{flex:none;width:1px;background:var(--line-2);margin:6px 4px}
+.cm-note{margin-top:10px;font-size:11.5px;color:var(--ink-3)}
+
 /* ---------- กำลังรักษา + รับใหม่ ---------- */
 .g-1-2{grid-template-columns:minmax(300px,1fr) minmax(0,2fr)}
 .head-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -424,7 +444,11 @@ input[type=number],input[type=datetime-local]{font:inherit;font-size:13.5px;colo
 /* ---------- Responsive ---------- */
 @media (max-width:1400px){.kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:1300px){.fgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:1200px){.g-hero,.g-2-1,.g-1-2{grid-template-columns:1fr}}
+@media (max-width:1200px){
+  .g-hero,.g-2-1,.g-1-2{grid-template-columns:1fr}
+  .cm-eq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cm-op,.cm-sep{display:none}
+}
 @media (max-width:1100px){
   .sidebar{transform:translateX(-102%);transition:transform .25s ease}
   body.side-open .sidebar{transform:none}
@@ -460,6 +484,11 @@ input[type=number],input[type=datetime-local]{font:inherit;font-size:13.5px;colo
   .card-head{flex-wrap:wrap}
   .head-tools{width:100%;justify-content:space-between}
   .census-num b{font-size:44px}
+  .page-emo{display:none}
+  .org-logo{width:36px;height:36px;padding:1px}
+  .cm-eq{grid-template-columns:1fr 1fr}
+  .cm-tile.total{grid-column:1 / -1;order:-1}
+  .cm-tile .val{font-size:26px}
   .ed-actions{margin-left:0;width:100%}
   .ed-actions .btn-primary{margin-left:auto}
   .form-grid{grid-template-columns:1fr}
@@ -514,6 +543,7 @@ input[type=number],input[type=datetime-local]{font:inherit;font-size:13.5px;colo
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
   <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></symbol>
+  <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
 </svg>
 
 <!-- ======================= SIDEBAR ======================= -->
@@ -572,6 +602,8 @@ input[type=number],input[type=datetime-local]{font:inherit;font-size:13.5px;colo
         <button class="icon-btn" id="btnLogout" title="ออกจากระบบ" aria-label="ออกจากระบบ" style="width:30px;height:30px;border:0"><svg class="ic" style="width:16px;height:16px"><use href="#i-logout"/></svg></button>
       </div>
     </div>
+    <!-- โลโก้โรงพยาบาล (ฝังในไฟล์ ไม่ต้องใช้ไฟล์รูปแยก) -->
+    <img class="org-logo" src="data:image/webp;base64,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" alt="โลโก้โรงพยาบาลศรีสังวรสุโขทัย" title="โรงพยาบาลศรีสังวรสุโขทัย" width="50" height="50">
   </header>
 
   <main class="content" id="content">
@@ -770,7 +802,7 @@ const EMOJI = {
   calendar:['1f5d3-fe0f','🗓️'], tearoff:['1f4c5','📅'], folders:['1f5c2-fe0f','🗂️'], gear:['2699-fe0f','⚙️'], bulb:['1f4a1','💡'],
   plug:['1f50c','🔌'], warn:['26a0-fe0f','⚠️'], folder:['1f4c2','📂'], cake:['1f382','🎂'], map:['1f5fa-fe0f','🗺️'],
   stethoscope:['1fa7a','🩺'], thermo:['1f321-fe0f','🌡️'], lungs:['1fac1','🫁'], cigarette:['1f6ac','🚬'], speech:['1f4ac','💬'],
-  door:['1f6aa','🚪'], cardbox:['1f5c3-fe0f','🗃️'], pencil:['270f-fe0f','✏️'], couple:['1f46b','👫'], siren:['1f6a8','🚨']
+  door:['1f6aa','🚪'], house:['1f3e0','🏠'], doctor:['1f9d1-200d-2695-fe0f','🧑‍⚕️'], cardbox:['1f5c3-fe0f','🗃️'], pencil:['270f-fe0f','✏️'], couple:['1f46b','👫'], siren:['1f6a8','🚨']
 };
 const emo = (k, size = 22, cls = '') => {
   const e = EMOJI[k];
@@ -926,6 +958,7 @@ const S = {
   table: { q:'', sort:'admitDate', dir:-1, page:1, size:25, rows:[] },
   afterLogin: null,
   census: [],
+  cmMonth: null,    // เดือนที่ดูในการ์ดสถิติประจำเดือน (null = เดือนปัจจุบัน)
   admGran: ['auto', 'day', 'month'].includes(lsGet(GRAN_KEY)) ? lsGet(GRAN_KEY) : 'auto',   // มุมมองกราฟรับใหม่ (จำค่าที่เลือกไว้)
   stale: false     // true = ข้อมูลใน Sheets ถูกแก้ไขจากหน้าบันทึกข้อมูล → โหลด Dashboard ใหม่เมื่อกลับไปดู
 };
@@ -1497,6 +1530,12 @@ function buildViews() {
       </article>
       <div class="kpi-grid" id="kpiOverview"></div>
     </div>
+    <article class="card" id="cmCard">
+      ${cardHead('สถิติผู้ป่วยประจำเดือน', '<span id="cmSub"></span>', 'calendar',
+        `<div class="month-nav"><button class="icon-btn" type="button" data-mv="-1" title="เดือนก่อนหน้า" aria-label="เดือนก่อนหน้า">${icon('i-chev-l')}</button><select id="cmMonth" aria-label="เลือกเดือน"></select><button class="icon-btn" type="button" data-mv="1" title="เดือนถัดไป" aria-label="เดือนถัดไป">${icon('i-chev-r')}</button></div>`)}
+      <div class="cm-eq" id="cmEq"></div>
+      <div class="cm-note" id="cmNote"></div>
+    </article>
     <div class="grid g-1-2">
       <article class="card">
         ${cardHead('กำลังรักษา', '<span id="censusSub"></span>', 'doctor')}
@@ -1757,7 +1796,9 @@ function renderOverview(list) {
 
   hbar('chDcStatus', rank(list, 'dcStatus'));
   hbar('chAdmitType', rank(list, 'admitType'));
-  renderCensus();
+  const today = todayDate(), stays = buildStays(censusScope(), today);
+  renderMonthStats(stays, today);
+  renderCensus(stays, today);
   renderAdmissions(list);
   renderDoorEkg(list);
 
@@ -1767,28 +1808,92 @@ function renderOverview(list) {
     { note:'ปีงบประมาณปัจจุบันอาจยังเก็บข้อมูลไม่ครบปี' });
 }
 
-/** กำลังรักษา: ยังไม่บันทึกวันจำหน่าย/สถานะจำหน่าย และรับเข้าภายใน APP.activeDays วันล่าสุด
-    (ไม่ขึ้นกับปีงบ/เดือน/ช่วงวันที่ แต่ใช้ตัวกรองอื่น เช่น Diagnosis, อำเภอ) */
-function renderCensus() {
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const since = new Date(today); since.setDate(since.getDate() - APP.activeDays);
-  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
-  const scope = filterList(S.all, { ...S.filters, fy:'all', month:'all', from:'', to:'' });
-  const seen = new Map();   // ผู้ป่วยยกยอดอาจอยู่ทั้งชีทปีเก่าและปีใหม่ → นับครั้งเดียว (ใช้แถวจากปีงบล่าสุด)
-  scope.forEach(r => {
-    if (!r._d || r.dcDate || r.dcStatus || r._d < since || r._d > tomorrow) return;
+/* ---------- การนอนโรงพยาบาล (ใช้ทั้ง "สถิติประจำเดือน" และ "กำลังรักษา") ---------- */
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const ymOf = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+const todayDate = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+const ymText = ym => `${TH_MON_FULL[+ym.slice(5) - 1]} ${+ym.slice(0, 4) + 543}`;
+/** ขอบเขตข้อมูลสำหรับสถานะ ณ ปัจจุบัน: ไม่ขึ้นกับปีงบ/เดือน/ช่วงวันที่ แต่ใช้ตัวกรองอื่น (Diagnosis, อำเภอ ฯลฯ) */
+const censusScope = () => filterList(S.all, { ...S.filters, fy:'all', month:'all', from:'', to:'' });
+
+/** แปลงแถวข้อมูลเป็นการนอนแต่ละครั้ง พร้อมวันจำหน่ายที่ใช้คำนวณ
+    - ผู้ป่วยยกยอดที่อยู่ทั้งชีทปีเก่าและปีใหม่ นับครั้งเดียว (ใช้ข้อมูลจำหน่ายจากชีทปีงบล่าสุด)
+    - วันจำหน่าย: ใช้ "วดป.จำหน่าย" → ถ้าไม่มี/ผิดปกติ ใช้ วันที่รับ + วันนอนรวม
+    - open = ยังไม่บันทึกการจำหน่ายเลย และรับเข้าภายใน APP.activeDays วัน (= กำลังรักษา)
+    - unknown = จำหน่ายแล้วแต่ไม่ทราบวัน หรือข้อมูลเก่าไม่บันทึกจำหน่าย → ถือว่าจำหน่ายวันที่รับ */
+function buildStays(list, today) {
+  const since = addDays(today, -APP.activeDays), tomorrow = addDays(today, 1), seen = new Map();
+  list.forEach(r => {
+    if (!r._d) return;
     const key = (r.an || r.hn || `${r.sheet}#${r.row}`) + '|' + r.admitDate;
     const prev = seen.get(key);
-    if (!prev || (r.fy || 0) > (prev.fy || 0)) seen.set(key, r);
+    if (!prev) { seen.set(key, { r, adm:r._adm }); return; }
+    if ((r.fy || 0) > (prev.r.fy || 0)) prev.r = r;
+    if (!prev.adm) prev.adm = r._adm;          // ประเภทรับจริง (ไม่ใช่ "ยกยอด")
   });
-  const list = [...seen.values()].sort((a, b) => b.admitDate.localeCompare(a.admitDate) || String(a.bed || '').localeCompare(String(b.bed || ''), 'th', { numeric:true }));
+  return [...seen.values()].map(({ r, adm }) => {
+    const a = r._d, dc = parseISO(r.dcDate);
+    let d = null, open = false, unknown = false;
+    if (dc && dc >= a && dc - a <= 366 * 864e5) d = dc;
+    else if (r.los != null) d = addDays(a, Math.round(r.los));
+    else if (r.dcStatus || dc) { d = a; unknown = true; }
+    else if (a >= since && a <= tomorrow) open = true;
+    else { d = a; unknown = true; }
+    return { r, adm, a, d, open, unknown };
+  });
+}
+
+/** สถิติประจำเดือน: ยกยอดจากเดือนก่อน (ยังไม่จำหน่าย ณ วันที่ 1) + Admit ในเดือน = ผู้ป่วยทั้งหมดในเดือน */
+function renderMonthStats(stays, today) {
+  const cur = ymOf(today);
+  let first = cur, latest = null;
+  stays.forEach(s => { const k = ymOf(s.a); if (k < first) first = k; if (!latest || s.a > latest) latest = s.a; });
+  const months = [];
+  for (let [y, m] = first.split('-').map(Number); `${y}-${pad2(m)}` <= cur;) { months.unshift(`${y}-${pad2(m)}`); if (++m > 12) { m = 1; y++; } }
+  if (!S.cmMonth || !months.includes(S.cmMonth)) S.cmMonth = cur;
+  $('#cmMonth').innerHTML = months.map(k => `<option value="${k}" ${k === S.cmMonth ? 'selected' : ''}>${ymText(k)}${k === cur ? ' (เดือนนี้)' : ''}</option>`).join('');
+  const mi = months.indexOf(S.cmMonth);
+  $('#cmCard [data-mv="1"]').disabled = mi <= 0;
+  $('#cmCard [data-mv="-1"]').disabled = mi >= months.length - 1;
+
+  const [y, m] = S.cmMonth.split('-').map(Number);
+  const start = new Date(y, m - 1, 1), isCur = S.cmMonth === cur, end = isCur ? today : new Date(y, m, 0);
+  const carry = stays.filter(s => s.a < start && (s.open || s.d >= start));
+  const adm = stays.filter(s => s.a >= start && s.a <= end);
+  const all = carry.concat(adm);
+  const dc = all.filter(s => !s.open && s.d >= start && s.d <= end);
+  const remain = all.length - dc.length;
+  const top = (arr, fn, n = 3) => [...countBy(arr, fn).entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${esc(k)} ${fmtN(v)}`).join(' · ');
+  const ADM_SHORT = { 'รับใหม่':'รับใหม่', 'รับ Refer':'Refer', 'รับย้าย':'รับย้าย' };
+  const next = ymText(ymOf(new Date(y, m, 1)));
+  const tile = (cls, em, label, val, sub) => `<div class="cm-tile ${cls}"><div class="lbl">${emo(em, 22)}<span>${label}</span></div><div class="val">${fmtN(val)} <small>ราย</small></div><div class="sub">${sub || '&nbsp;'}</div></div>`;
+  $('#cmEq').innerHTML =
+    tile('', 'bed', 'ยกยอดจากเดือนก่อน', carry.length, `รับก่อน ${thDate(toISO(start))} · ยังไม่จำหน่าย`) +
+    `<span class="cm-op" aria-hidden="true">${icon('i-plus')}</span>` +
+    tile('', 'ambulance', 'Admit ในเดือน', adm.length, top(adm, s => ADM_SHORT[s.adm] || 'อื่นๆ')) +
+    `<span class="cm-op" aria-hidden="true">${icon('i-equal')}</span>` +
+    tile('total', 'hospital', 'ผู้ป่วยทั้งหมดในเดือน', all.length, top(all, s => s.r._dx, 2)) +
+    '<span class="cm-sep" aria-hidden="true"></span>' +
+    tile('', 'house', 'จำหน่ายในเดือน', dc.length, top(dc, s => s.r.dcStatus || 'ไม่ระบุสถานะ')) +
+    tile('', 'doctor', isCur ? 'กำลังรักษา (ณ วันนี้)' : 'คงเหลือ ณ สิ้นเดือน', remain, isCur ? 'ยังไม่จำหน่าย' : `ยกยอดไป ${next}`);
+  $('#cmSub').textContent = `${ymText(S.cmMonth)}${isCur ? ` · ถึงวันนี้ ${thDate(toISO(today))}` : ''}${latest ? ` · ข้อมูลรับผู้ป่วยล่าสุด ${thDate(toISO(latest))}` : ''}`;
+  const unk = all.filter(s => s.unknown).length;
+  $('#cmNote').textContent = 'ยกยอด = รับเข้าก่อนวันที่ 1 ของเดือนและยังไม่จำหน่าย ณ ต้นเดือน · ไม่ขึ้นกับปีงบ/เดือนในตัวกรองด้านบน (ใช้ตัวกรองอื่นได้)'
+    + (unk ? ` · ไม่ทราบวันจำหน่าย ${fmtN(unk)} ราย (นับเป็นจำหน่ายวันที่รับ)` : '');
+}
+const renderMonthStatsNow = () => { const t = todayDate(); renderMonthStats(buildStays(censusScope(), t), t); };
+
+/** กำลังรักษา: ยังไม่บันทึกการจำหน่าย และรับเข้าภายใน APP.activeDays วันล่าสุด (ดู buildStays) */
+function renderCensus(stays, today) {
+  const list = stays.filter(s => s.open).map(s => s.r)
+    .sort((a, b) => b.admitDate.localeCompare(a.admitDate) || String(a.bed || '').localeCompare(String(b.bed || ''), 'th', { numeric:true }));
   S.census = list;
   const stay = r => Math.max(0, Math.round((today - r._d) / 864e5));
   $('#censusNum').textContent = fmtN(list.length);
   $('#censusSub').textContent = `ยังไม่บันทึกการจำหน่าย · ณ ${thDate(toISO(today))}`;
-  const stays = list.map(stay);
+  const durs = list.map(stay);
   $('#censusNote').textContent = list.length
-    ? `นอนมาแล้วเฉลี่ย ${fmtN(avg(stays), 1)} วัน · นานสุด ${fmtN(Math.max(...stays))} วัน`
+    ? `นอนมาแล้วเฉลี่ย ${fmtN(avg(durs), 1)} วัน · นานสุด ${fmtN(Math.max(...durs))} วัน`
     : `ไม่มีผู้ป่วยที่ยังไม่จำหน่ายซึ่งรับเข้าภายใน ${APP.activeDays} วันล่าสุด`;
   const dxc = countBy(list, r => r._dx);
   if (list.length) segBar($('#censusSeg'), DX_SERIES.map(k => ({ label:k, value:dxc.get(k) || 0, color:DX_COLOR[k] })));
@@ -3174,6 +3279,15 @@ function bindUI() {
     S.admGran = b.dataset.gran;
     lsSet(GRAN_KEY, S.admGran);
     renderAdmissions(S.filtered);
+  });
+  // สถิติประจำเดือน: เลือกเดือน / ‹ ›
+  $('#cmMonth').addEventListener('change', e => { S.cmMonth = e.target.value; renderMonthStatsNow(); });
+  $('#cmCard').addEventListener('click', e => {
+    const b = e.target.closest('[data-mv]');
+    if (!b || b.disabled) return;
+    const opts = [...$('#cmMonth').options].map(o => o.value);    // เรียงจากเดือนล่าสุด
+    const k = opts[opts.indexOf(S.cmMonth) - (+b.dataset.mv)];
+    if (k) { S.cmMonth = k; renderMonthStatsNow(); }
   });
   // กำลังรักษา: คลิกแถว → ดูรายละเอียดผู้ป่วย
   const censusOpen = e => { const tr = e.target.closest('tr[data-ci]'); if (tr && S.census[+tr.dataset.ci]) openDetail(S.census[+tr.dataset.ci]); };
