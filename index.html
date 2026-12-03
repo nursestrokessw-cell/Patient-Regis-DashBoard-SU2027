@@ -10,9 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
-<!-- Chart.js (กราฟ) และ SheetJS (อ่านไฟล์ Excel ในเบราว์เซอร์) -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<!-- Chart.js จะโหลดแบบไม่บล็อกการดึงข้อมูล ส่วน SheetJS โหลดเมื่อเปิดเมนูนำเข้าเท่านั้น -->
 <style>
 /* =====================================================================
    THEME — โทนฟ้าสดใส (แก้สีหลักได้ที่ตัวแปรด้านล่าง)
@@ -730,6 +728,8 @@ html[data-theme=dark] .seg:hover,html[data-theme=dark] .seg:focus-visible{outlin
           <label class="field"><span>เพศ</span><select id="fSex"></select></label>
           <label class="field"><span>กลุ่มอายุ</span><select id="fAge"></select></label>
           <label class="field"><span>สถานะจำหน่าย</span><select id="fDcStatus"></select></label>
+          <label class="field"><span>ตั้งแต่วันที่จำหน่าย</span><input type="date" id="fDcFrom"></label>
+          <label class="field"><span>ถึงวันที่จำหน่าย</span><input type="date" id="fDcTo"></label>
         </div>
       </div>
     </section>
@@ -1052,7 +1052,7 @@ const NO_FILTER_VIEWS = ['editor', 'import'];   // หน้าที่ไม�
    3) STATE
    ===================================================================== */
 const S = {
-  loaded:false, all:[], filtered:[], readmit:[], sheets:[], fyList:[], masked:true, generatedAt:null,
+  loaded:false, loading:null, all:[], filtered:[], readmit:[], sheets:[], fyList:[], masked:true, generatedAt:null,
   view:'overview', dirty:new Set(VIEWS), charts:{},
   token: sessionStorage.getItem(TOKEN_KEY) || '', user: sessionStorage.getItem(USER_KEY) || '',
   filters: defaultFilters(),
@@ -1064,7 +1064,7 @@ const S = {
   stale: false     // true = ข้อมูลใน Sheets ถูกแก้ไขจากหน้าบันทึกข้อมูล → โหลด Dashboard ใหม่เมื่อกลับไปดู
 };
 function defaultFilters(fy = 'all') {
-  return { fy, month:'all', from:'', to:'', dx:'all', sft:'all', district:'all', admitType:'all', arrival:'all', sex:'all', age:'all', dcStatus:'all' };
+  return { fy, month:'all', from:'', to:'', dcFrom:'', dcTo:'', dx:'all', sft:'all', district:'all', admitType:'all', arrival:'all', sex:'all', age:'all', dcStatus:'all' };
 }
 
 /* =====================================================================
@@ -1141,43 +1141,95 @@ async function request(url, opt) {
 const apiGet = params => request(GAS_URL + (GAS_URL.includes('?') ? '&' : '?') + new URLSearchParams(params), { method:'GET' });
 const apiPost = body => request(GAS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify(body) });
 
+// แสดงข้อมูลชุดล่าสุดได้ทันที แล้วค่อยตรวจสอบกับ Google Sheets เบื้องหลัง
+const CLIENT_DATA_CACHE_KEY = 'strokeDash.data.v1';
+const CLIENT_DATA_CACHE_TTL_MS = 2 * 60 * 1000;
+function readClientDataCache() {
+  try {
+    const raw = sessionStorage.getItem(CLIENT_DATA_CACHE_KEY);
+    if (!raw) return null;
+    const item = JSON.parse(raw);
+    if (!item || Date.now() - item.at > CLIENT_DATA_CACHE_TTL_MS || !item.data || !item.data.ok || !item.data.masked) return null;
+    return item.data;
+  } catch { return null; }
+}
+function writeClientDataCache(data) {
+  // เก็บเฉพาะข้อมูลที่ปิดบัง PII แล้ว เพื่อไม่บันทึกชื่อ/HN/AN ลงในเครื่อง
+  if (!data || !data.masked) return;
+  try { sessionStorage.setItem(CLIENT_DATA_CACHE_KEY, JSON.stringify({ at:Date.now(), data })); } catch { /* storage เต็ม/ปิดใช้งาน */ }
+}
+
+const SCRIPT_PROMISES = {};
+function loadExternalScript(src, globalName) {
+  if (window[globalName]) return Promise.resolve(window[globalName]);
+  if (SCRIPT_PROMISES[src]) return SCRIPT_PROMISES[src];
+  SCRIPT_PROMISES[src] = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = () => window[globalName] ? resolve(window[globalName]) : reject(new Error(`ไม่พบไลบรารี ${globalName}`));
+    s.onerror = () => reject(new Error(`โหลดไลบรารี ${globalName} ไม่สำเร็จ`));
+    document.head.appendChild(s);
+  });
+  return SCRIPT_PROMISES[src];
+}
+const CHART_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js';
+const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const ensureChart = () => loadExternalScript(CHART_URL, 'Chart');
+const ensureXlsx = () => loadExternalScript(XLSX_URL, 'XLSX');
+
 /* =====================================================================
    6) DATA — รับข้อมูลจาก GAS และเตรียมฟิลด์สำหรับวิเคราะห์
    ===================================================================== */
+function applyDataResponse(res) {
+  if (S.token && res.masked) { clearSession(); toast('warn', 'เซสชันหมดอายุ', 'กรุณาเข้าสู่ระบบใหม่เพื่อดูข้อมูลระบุตัวตน'); }
+  const hadData = S.fyList.length > 0;
+  ingest(res);
+  // เริ่มต้นที่ปีงบประมาณล่าสุด (รวมถึงครั้งแรกที่มีข้อมูลหลังนำเข้า)
+  if (!S.loaded || (!hadData && S.fyList.length)) S.filters = defaultFilters(S.fyList.length ? String(S.fyList[0]) : 'all');
+  if (S.filters.fy !== 'all' && !S.fyList.includes(+S.filters.fy)) S.filters.fy = S.fyList.length ? String(S.fyList[0]) : 'all';
+  S.loaded = true;
+  S.stale = false;
+  $('#appState').hidden = true;
+  $('#views').hidden = false;
+  $('#filterCard').hidden = NO_FILTER_VIEWS.includes(S.view);
+  buildFilterOptions();
+  applyFilters();
+}
+
 async function loadData({ nocache = false, initial = false, notify = false } = {}) {
   if (!gasReady()) { showSetup(); return false; }
-  setSync('busy', 'กำลังโหลดข้อมูล…');
-  document.body.classList.add('is-refreshing');
-  $('#btnRefresh').classList.add('spin');
-  try {
-    const params = { action:'getData' };
-    if (S.token) params.token = S.token;
-    if (nocache) params.nocache = '1';
-    const res = await apiGet(params);
-    if (S.token && res.masked) { clearSession(); toast('warn', 'เซสชันหมดอายุ', 'กรุณาเข้าสู่ระบบใหม่เพื่อดูข้อมูลระบุตัวตน'); }
-    const hadData = S.fyList.length > 0;
-    ingest(res);
-    // เริ่มต้นที่ปีงบประมาณล่าสุด (รวมถึงครั้งแรกที่มีข้อมูลหลังนำเข้า)
-    if (!S.loaded || (!hadData && S.fyList.length)) S.filters = defaultFilters(S.fyList.length ? String(S.fyList[0]) : 'all');
-    if (S.filters.fy !== 'all' && !S.fyList.includes(+S.filters.fy)) S.filters.fy = S.fyList.length ? String(S.fyList[0]) : 'all';
-    S.loaded = true;
-    S.stale = false;
-    $('#appState').hidden = true;
-    $('#views').hidden = false;
-    $('#filterCard').hidden = NO_FILTER_VIEWS.includes(S.view);
-    buildFilterOptions();
-    applyFilters();
-    setSync('ok', 'อัปเดต ' + thDateTime(new Date(res.generatedAt)));
-    if (notify) toast('success', 'รีเฟรชข้อมูลสำเร็จ', `${fmtN(S.all.length)} รายการ จาก ${S.sheets.filter(s => s.type === 'patient').length} ชีท`);
-    return true;
-  } catch (e) {
-    setSync('err', 'เชื่อมต่อไม่สำเร็จ');
-    if (!S.loaded) showError(e.message); else toast('error', 'โหลดข้อมูลไม่สำเร็จ', e.message);
-    return false;
-  } finally {
-    document.body.classList.remove('is-refreshing');
-    $('#btnRefresh').classList.remove('spin');
-  }
+  if (S.loading) return S.loading;
+  S.loading = (async () => {
+    const cached = !nocache && !S.loaded ? readClientDataCache() : null;
+    if (cached) {
+      applyDataResponse(cached);
+      setSync('busy', 'กำลังตรวจสอบข้อมูลล่าสุด…');
+    } else {
+      setSync('busy', 'กำลังโหลดข้อมูล…');
+    }
+    document.body.classList.add('is-refreshing');
+    $('#btnRefresh').classList.add('spin');
+    try {
+      const params = { action:'getData' };
+      if (S.token) params.token = S.token;
+      if (nocache) params.nocache = '1';
+      const res = await apiGet(params);
+      applyDataResponse(res);
+      writeClientDataCache(res);
+      setSync('ok', 'อัปเดต ' + thDateTime(new Date(res.generatedAt)));
+      if (notify) toast('success', 'รีเฟรชข้อมูลสำเร็จ', `${fmtN(S.all.length)} รายการ จาก ${S.sheets.filter(s => s.type === 'patient').length} ชีท`);
+      return true;
+    } catch (e) {
+      setSync(cached ? 'ok' : 'err', cached ? 'ใช้ข้อมูลล่าสุดในเครื่อง' : 'เชื่อมต่อไม่สำเร็จ');
+      if (!S.loaded) showError(e.message); else if (!cached) toast('error', 'โหลดข้อมูลไม่สำเร็จ', e.message);
+      return false;
+    } finally {
+      document.body.classList.remove('is-refreshing');
+      $('#btnRefresh').classList.remove('spin');
+      S.loading = null;
+    }
+  })();
+  return S.loading;
 }
 
 function ingest(res) {
@@ -1241,7 +1293,7 @@ function ageGroup(a) {
    7) FILTERS
    ===================================================================== */
 // ปีงบประมาณใช้ปุ่มด้านบน (renderFyBar) — ตัวกรองอื่นเป็น select/date
-const FILTER_EL = { month:'fMonth', from:'fFrom', to:'fTo', dx:'fDx', sft:'fSft', district:'fDistrict', admitType:'fAdmitType', arrival:'fArrival', sex:'fSex', age:'fAge', dcStatus:'fDcStatus' };
+const FILTER_EL = { month:'fMonth', from:'fFrom', to:'fTo', dcFrom:'fDcFrom', dcTo:'fDcTo', dx:'fDx', sft:'fSft', district:'fDistrict', admitType:'fAdmitType', arrival:'fArrival', sex:'fSex', age:'fAge', dcStatus:'fDcStatus' };
 
 /** ปุ่มปีงบประมาณ เรียงจากปีล่าสุด → เก่าสุด และ "ทุกปี" ไว้ท้าย (ตัวเลข = จำนวนรายตามตัวกรองอื่น) */
 function renderFyBar() {
@@ -1276,6 +1328,8 @@ function buildFilterOptions() {
   });
   $('#fFrom').value = S.filters.from;
   $('#fTo').value = S.filters.to;
+  $('#fDcFrom').value = S.filters.dcFrom;
+  $('#fDcTo').value = S.filters.dcTo;
 }
 
 function filterList(list, f, { ignoreFy = false } = {}) {
@@ -1284,6 +1338,8 @@ function filterList(list, f, { ignoreFy = false } = {}) {
     if (f.month !== 'all' && (!r._d || r._d.getMonth() + 1 !== +f.month)) return false;
     if (f.from && (!r.admitDate || r.admitDate < f.from)) return false;
     if (f.to && (!r.admitDate || r.admitDate > f.to)) return false;
+    if (f.dcFrom && (!r.dcDate || r.dcDate < f.dcFrom)) return false;
+    if (f.dcTo && (!r.dcDate || r.dcDate > f.dcTo)) return false;
     if (f.dx !== 'all' && r._dx !== f.dx) return false;
     if (f.sft !== 'all' && r._sft !== f.sft) return false;
     if (f.district !== 'all' && r.district !== f.district) return false;
@@ -1314,7 +1370,8 @@ function scopeText() {
   const f = S.filters, parts = [];
   parts.push(f.fy === 'all' ? 'ทุกปีงบประมาณ' : `ปีงบประมาณ ${f.fy}`);
   if (f.month !== 'all') parts.push(TH_MON_FULL[+f.month - 1]);
-  if (f.from || f.to) parts.push(`${f.from ? thDate(f.from) : '…'} – ${f.to ? thDate(f.to) : '…'}`);
+  if (f.from || f.to) parts.push(`รับ ${f.from ? thDate(f.from) : '…'} – ${f.to ? thDate(f.to) : '…'}`);
+  if (f.dcFrom || f.dcTo) parts.push(`จำหน่าย ${f.dcFrom ? thDate(f.dcFrom) : '…'} – ${f.dcTo ? thDate(f.dcTo) : '…'}`);
   return parts.join(' · ');
 }
 
@@ -1357,6 +1414,8 @@ function showView(v) {
 }
 function renderCurrent() {
   if (!S.loaded || !S.dirty.has(S.view)) return;
+  // หน้า Registry แสดงได้โดยไม่ต้องรอ Chart.js; หน้ากราฟจะวาดทันทีหลังไลบรารีพร้อม
+  if (!window.Chart && S.view !== 'registry') return;
   const fn = { overview:renderOverview, treatment:renderTreatment, outcomes:renderOutcomes, quality:renderQuality, population:renderPopulation, registry:renderRegistry }[S.view];
   if (fn) { try { fn(S.filtered); } catch (e) { console.error(e); toast('error', 'แสดงผลไม่สำเร็จ', e.message); } }
   S.dirty.delete(S.view);
@@ -2196,6 +2255,7 @@ const dxBadge = d => `<span class="dxb"><i style="background:${DX_COLOR[d] || C.
 const pairTxt = (a, b) => (a == null && b == null) ? '–' : `${a == null ? '–' : fmtN(a, Number.isInteger(a) ? 0 : 1)} → ${b == null ? '–' : fmtN(b, Number.isInteger(b) ? 0 : 1)}`;
 const TABLE_COLS = [
   { k:'admitDate', label:'วันที่รับ', fmt:r => thDate(r.admitDate) },
+  { k:'dcDate', label:'วันที่จำหน่าย', fmt:r => thDate(r.dcDate) },
   { k:'hn', label:'HN' },
   { k:'an', label:'AN' },
   { k:'name', label:'ชื่อ-สกุล', cls:'name' },
@@ -2520,7 +2580,8 @@ async function handleFile(file) {
   if (IMP.running) return;
   if (!/\.(xlsx|xlsm|xls|csv)$/i.test(file.name)) { toast('error', 'ไม่รองรับไฟล์ประเภทนี้', 'กรุณาเลือกไฟล์ .xlsx, .xls หรือ .csv'); return; }
   if (file.size > APP.maxFileMB * 1048576) { toast('error', 'ไฟล์มีขนาดใหญ่เกินไป', `ขนาดไฟล์ต้องไม่เกิน ${APP.maxFileMB} MB`); return; }
-  if (typeof XLSX === 'undefined') { toast('error', 'โหลดไลบรารีอ่าน Excel ไม่สำเร็จ', 'ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วรีเฟรชหน้า'); return; }
+  try { await ensureXlsx(); }
+  catch { toast('error', 'โหลดไลบรารีอ่าน Excel ไม่สำเร็จ', 'ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่'); return; }
   resetImport(false);
   IMP.file = file;
   const info = $('#fileInfo');
@@ -3380,12 +3441,12 @@ function bindUI() {
   let printTheme = null;
   window.addEventListener('beforeprint', () => {
     if (currentTheme() !== 'dark') return;
-    printTheme = 'dark'; Chart.defaults.animation.duration = 0;
+    printTheme = 'dark'; if (window.Chart) Chart.defaults.animation.duration = 0;
     applyTheme('light', { save:false });
   });
   window.addEventListener('afterprint', () => {
     if (!printTheme) return;
-    printTheme = null; applyTheme('dark', { save:false }); Chart.defaults.animation.duration = 450;
+    printTheme = null; applyTheme('dark', { save:false }); if (window.Chart) Chart.defaults.animation.duration = 450;
   });
 
   // ปุ่มปีงบประมาณ
@@ -3402,6 +3463,9 @@ function bindUI() {
       S.filters[k] = e.target.value || (e.target.tagName === 'SELECT' ? 'all' : '');
       if ((k === 'from' || k === 'to') && S.filters.from && S.filters.to && S.filters.from > S.filters.to) {
         toast('warn', 'ช่วงวันที่ไม่ถูกต้อง', 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด');
+      }
+      if ((k === 'dcFrom' || k === 'dcTo') && S.filters.dcFrom && S.filters.dcTo && S.filters.dcFrom > S.filters.dcTo) {
+        toast('warn', 'ช่วงวันที่จำหน่ายไม่ถูกต้อง', 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด');
       }
       applyFilters();
     });
@@ -3460,7 +3524,7 @@ function bindUI() {
   });
   $('#regTable').addEventListener('click', e => {
     const th = e.target.closest('th[data-sort]');
-    if (th) { const k = th.dataset.sort; S.table.dir = S.table.sort === k ? -S.table.dir : (k === 'admitDate' ? -1 : 1); S.table.sort = k; renderRegistry(); return; }
+    if (th) { const k = th.dataset.sort; S.table.dir = S.table.sort === k ? -S.table.dir : ((k === 'admitDate' || k === 'dcDate') ? -1 : 1); S.table.sort = k; renderRegistry(); return; }
     const tr = e.target.closest('tr[data-i]');
     if (tr) openDetail(S.table.rows[+tr.dataset.i]);
   });
@@ -3542,11 +3606,6 @@ function bindUI() {
 }
 
 function init() {
-  if (typeof Chart === 'undefined') {
-    $('#appState').innerHTML = `<div class="card"><h3>โหลดไลบรารีกราฟไม่สำเร็จ</h3><p>ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วรีเฟรชหน้านี้</p></div>`;
-    return;
-  }
-  setupChartDefaults();
   applyTheme(currentTheme(), { save:false, rerender:false });
   document.addEventListener('error', emojiFallback, true);   // ต้องลงทะเบียนก่อนสร้างรูปอีโมจิ
   paintEmoji();
@@ -3556,6 +3615,15 @@ function init() {
   const v = location.hash.slice(1);
   showView(VIEWS.includes(v) ? v : 'overview');
   if (!gasReady()) { showSetup(); return; }
+  // เริ่มโหลดข้อมูลทันทีโดยไม่ต้องรอ Chart.js; กราฟจะวาดเมื่อไลบรารีพร้อม
+  ensureChart().then(() => {
+    setupChartDefaults();
+    applyTheme(currentTheme(), { save:false, rerender:false });
+    if (S.loaded) { VIEWS.forEach(v => S.dirty.add(v)); renderCurrent(); }
+  }).catch(() => {
+    if (!S.loaded) showError('โหลดไลบรารีกราฟไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+    else toast('warn', 'กราฟยังไม่พร้อม', 'สามารถดูหน้าทะเบียนผู้ป่วยได้ แต่กราฟต้องใช้อินเทอร์เน็ต');
+  });
   loadData({ initial:true });
 }
 document.addEventListener('DOMContentLoaded', init);
