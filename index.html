@@ -1661,6 +1661,30 @@ function seriesBy(list, labels, labelOf, groups, groupOf, colors, valueOf = null
   list.forEach(r => { const i = idx.get(labelOf(r)), k = gi.get(groupOf(r)); if (i != null && k != null) series[k].data[i] += valueOf ? (valueOf(r) || 0) : 1; });
   return series;
 }
+
+/** จำนวนผู้ป่วยรายเดือนแบบรวมผู้ป่วยที่นอนต่อจากเดือนก่อน
+    list = เดือนที่ต้องแสดง, history = ข้อมูลย้อนหลังที่ใช้คำนวณยอดคงค้าง */
+function monthlyStaySeries(list, today, history = list) {
+  const months = monthRange(list);
+  const stays = buildStays(history, today);
+  if (!months.length || !stays.length) return { months:[], series:seriesBy([], [], () => '', DX_SERIES, () => '', DX_COLOR) };
+
+  const idx = new Map(months.map((m, i) => [m, i]));
+  const series = DX_SERIES.map(g => ({ label:g, color:DX_COLOR[g], data:months.map(() => 0) }));
+  const gi = new Map(DX_SERIES.map((g, i) => [g, i]));
+  stays.forEach(s => {
+    const k = gi.get(s.r._dx);
+    if (k == null) return;
+    const start = new Date(s.a.getFullYear(), s.a.getMonth(), 1);
+    const end = s.d || today;
+    const stop = new Date(end.getFullYear(), end.getMonth(), 1);
+    for (let d = start; d <= stop; d.setMonth(d.getMonth() + 1)) {
+      const i = idx.get(ymOf(d));
+      if (i != null) series[k].data[i]++;
+    }
+  });
+  return { months, series };
+}
 function levelCounts(list, key, levels) {
   return levels.map(([, lo, hi]) => list.filter(r => r[key] != null && r[key] >= lo && r[key] < hi + 1).length);
 }
@@ -1719,7 +1743,7 @@ function buildViews() {
       </article>
     </div>
     <div class="grid g-2-1">
-      ${chartCard('chMonthly', 'จำนวนผู้ป่วยรายเดือน แยกตาม Diagnosis', 'นับตามวันที่รับผู้ป่วย · ตัวเลขบนแท่ง = รวมทั้งเดือน', 330, 'tearoff')}
+      ${chartCard('chMonthly', 'จำนวนผู้ป่วยรายเดือน แยกตาม Diagnosis', 'รวมผู้ป่วยรับใหม่และผู้ป่วยที่ยังนอนต่อจากเดือนก่อน · ตัวเลขบนแท่ง = รวมทั้งเดือน', 330, 'tearoff')}
       ${chartCard('chDcStatus', 'สถานะการจำหน่าย', 'สัดส่วนจากผู้ป่วยที่มีข้อมูล', 300, 'door')}
     </div>
     ${chartCard('chLosMonthly', 'วันนอนรวมรายเดือน แยกตาม Diagnosis', 'ผลรวมคอลัมน์ "วันนอนรวม" ตามเดือนที่รับผู้ป่วย · ตัวเลขบนแท่ง = วันนอนรวมทั้งเดือน', 300, 'bed')}
@@ -1949,11 +1973,16 @@ function renderOverview(list) {
     kpi({ label:'เสียชีวิต / Re-admit', value:`${fmtN(dead)} <span class="arrow">/</span> ${fmtN(readmitYes)}`, sub:`อัตราตาย ${fmtPct(pct(dead, n))} · Re-admit จากชีท Re-admit`, em:'dove', tone:'sky' })
   ].join('');
 
-  const months = monthRange(list);
-  stacked('chMonthly', months.map(ymLabel), seriesBy(list, months, r => r._ym, DX_SERIES, r => r._dx, DX_COLOR),
-    { note: months.length > 24 ? 'ช่วงเวลายาวกว่า 24 เดือน — ซ่อนตัวเลขรวมบนแท่ง (ดูในตารางข้อมูล)' : '' });
+  const today = todayDate();
+  // ใช้ข้อมูลย้อนหลังที่ผ่านตัวกรองประเภทเดียวกัน แต่ไม่จำกัดปี/เดือน/ช่วงวันที่
+  // เพื่อให้ผู้ป่วยจากเดือนก่อนหรือปีงบประมาณก่อนที่ยังไม่จำหน่ายถูกนับเป็นยอดคงค้าง
+  const monthlyHistory = filterList(S.all, { ...S.filters, fy:'all', month:'all', from:'', to:'', dcFrom:'', dcTo:'' });
+  const monthly = monthlyStaySeries(list, today, monthlyHistory);
+  stacked('chMonthly', monthly.months.map(ymLabel), monthly.series,
+    { note: monthly.months.length > 24 ? 'รวมผู้ป่วยที่นอนต่อจากเดือนก่อน · ช่วงเวลายาวกว่า 24 เดือน — ซ่อนตัวเลขรวมบนแท่ง (ดูในตารางข้อมูล)' : 'รวมผู้ป่วยที่นอนต่อจากเดือนก่อน' });
 
   // วันนอนรวมรายเดือน (นับเฉพาะรายที่มีข้อมูลวันนอน)
+  const months = monthRange(list);
   const losRows = list.filter(r => r.los != null);
   stacked('chLosMonthly', months.map(ymLabel), seriesBy(losRows, months, r => r._ym, DX_SERIES, r => r._dx, DX_COLOR, r => r.los), {
     unit:'วัน',
@@ -1962,7 +1991,7 @@ function renderOverview(list) {
 
   hbar('chDcStatus', rank(list, 'dcStatus'));
   hbar('chAdmitType', rank(list, 'admitType'));
-  const today = todayDate(), stays = buildStays(censusScope(), today);
+  const stays = buildStays(censusScope(), today);
   renderMonthStats(stays, today);
   renderCensus(stays, today);
   renderAdmissions(list);
